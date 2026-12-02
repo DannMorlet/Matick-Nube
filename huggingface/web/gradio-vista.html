@@ -1,0 +1,34 @@
+<section id="vista-web" aria-labelledby="titulo-vista-web" hidden>
+  <div>
+    <h1 id="titulo-vista-web">Vista previa web</h1>
+    <p>Busca en internet, abre páginas HTTPS en un marco aislado o prueba archivos locales sin subirlos.</p>
+  </div>
+  <form id="webview-url-form" class="webview-address">
+    <button type="button" id="webview-back" aria-label="Atrás" disabled>←</button>
+    <button type="button" id="webview-forward" aria-label="Adelante" disabled>→</button>
+    <input id="webview-url" type="text" inputmode="url" placeholder="https://sitio.com" aria-label="Dirección web">
+    <button type="button" id="webview-reload">Recargar</button>
+    <button type="submit">Abrir aquí</button>
+    <button type="button" id="webview-open-tab">Abrir aparte</button>
+  </form>
+  <form id="web-search-form" class="webview-search">
+    <input id="web-search-query" type="search" maxlength="300" placeholder="Buscar páginas, información o fuentes…" aria-label="Buscar en internet">
+    <button id="web-search-button" type="submit">Buscar en internet</button>
+  </form>
+  <div id="web-search-results" aria-live="polite"></div>
+  <div class="webview-files">
+    <label>HTML <input type="file" id="webview-html-file" accept=".html,.htm,text/html"></label>
+    <label>CSS <input type="file" id="webview-css-file" accept=".css,text/css"></label>
+    <label>JavaScript <input type="file" id="webview-js-file" accept=".js,.mjs,text/javascript"></label>
+    <button type="button" id="webview-render-files">Previsualizar archivos (máx. 2 MB)</button>
+    <span>Los archivos solo se leen aquí en tu navegador.</span>
+  </div>
+  <div class="webview-layout">
+    <button type="button" id="webview-mobile" aria-pressed="false">Vista móvil</button>
+    <button type="button" id="webview-desktop" aria-pressed="true">Vista escritorio</button>
+  </div>
+  <p id="webview-status" role="status" aria-live="polite">Busca una página o ingresa una dirección HTTPS. Algunos sitios impiden incrustar su contenido.</p>
+  <div id="webview-frame-wrap">
+    <iframe id="webview-frame" title="Vista web aislada" sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy"></iframe>
+  </div>
+</section>

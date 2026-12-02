@@ -3,12 +3,10 @@ import base64
 import io
 import re
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import pymupdf
-import requests
-from ddgs import DDGS
 from PIL import Image, ImageOps
+from busqueda import buscar
 
 FORMATOS = [".png", ".jpg", ".jpeg", ".webp", ".pdf", ".txt", ".md", ".csv", ".json"]
 BUSQUEDA = re.compile(r"\b(busca(?:r|me)?|búscame|investiga|consulta|internet|en línea|fuentes|hoy|ayer|actual(?:es|mente|izado)?|reciente[s]?|últim[oa]s?|noticias|clima|pronóstico|cotización|precio|este año)\b", re.I)
@@ -39,22 +37,3 @@ def preparar_archivo(ruta):
         with archivo.open("rb") as contenido:
             texto = contenido.read(36000).decode("utf-8-sig", errors="replace")
     return {"type": "text", "text": f"Extracto de {archivo.name}:\n{texto[:9000]}"}
-
-
-def buscar(consulta):
-    try:
-        filas = DDGS(timeout=5).text(consulta[:300], region="mx-es", max_results=3)
-    except Exception:
-        filas = []
-    if not filas:
-        # Segundo proveedor para consultas de referencia.
-        r = requests.get("https://es.wikipedia.org/w/api.php", params={
-            "action": "query", "generator": "search", "gsrsearch": consulta[:300],
-            "gsrlimit": 3, "prop": "extracts|info", "exintro": 1, "explaintext": 1,
-            "exsentences": 2, "inprop": "url", "format": "json",
-        }, headers={"User-Agent": "MatickNube/1.0 (huggingface.co/spaces/danymorlet/Matick-Nube)"}, timeout=5)
-        r.raise_for_status()
-        filas = [{"title": p["title"], "href": p["fullurl"], "body": p.get("extract", "")}
-                 for p in r.json().get("query", {}).get("pages", {}).values()]
-    return [f"{f['title']} — {f.get('body', '')[:700]}\n{f['href']}" for f in filas
-            if urlsplit(f.get("href", "")).scheme in {"https", "http"}][:3]

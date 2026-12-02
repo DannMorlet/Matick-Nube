@@ -2,10 +2,23 @@
 import ctypes
 import os
 from pathlib import Path
+import sys
 import spaces
 import torch
 import gradio as gr
+import uvicorn
+from fastapi import FastAPI, HTTPException
 from huggingface_hub import hf_hub_download
+
+DIRECTORIO_BASE = Path(__file__).resolve().parent
+DIRECTORIO_WEB = Path(os.environ.get("MATICK_WEB_ASSET_DIR", DIRECTORIO_BASE / "web"))
+sys.path.insert(0, str(DIRECTORIO_BASE))
+sys.path.insert(0, str(DIRECTORIO_WEB))
+from busqueda import buscar, buscar_resultados
+
+WEB_HTML = (DIRECTORIO_WEB / "gradio-vista.html").read_text(encoding="utf-8")
+WEB_CSS = (DIRECTORIO_WEB / "vista-web.css").read_text(encoding="utf-8")
+WEB_JS = (DIRECTORIO_WEB / "vista-web.js").read_text(encoding="utf-8")
 
 for directorio in (Path(torch.__file__).parent / "lib", Path(torch.__file__).parent.parent / "nvidia/cuda_runtime/lib"):
     for nombre in ("libcudart.so.12", "libcudart.so"):
@@ -96,7 +109,7 @@ footer{display:none!important}
 """
 
 with gr.Blocks(title="Matick Studio LM · Nube") as demo:
-    gr.HTML('<header id="encabezado"><strong>Matick Studio LM <em>/ Nube</em></strong><span id="nube">Nube</span><small><i class="led"></i>Matick en la nube</small></header>')
+    gr.HTML('<header id="encabezado"><strong>Matick Studio LM <em>/ Nube</em></strong><nav class="tabs-vista" role="tablist" aria-label="Vistas de Nube"><button type="button" id="tab-chat" role="tab" aria-selected="true">Chat</button><button type="button" id="tab-web" role="tab" aria-selected="false">Vista web</button></nav><span id="nube">Nube</span><small><i class="led"></i>Matick en la nube</small></header>')
     with gr.Row(elem_id="distribucion"):
         with gr.Column(scale=1, min_width=210, elem_id="lateral"):
             gr.HTML('<div class="marca"><span class="logo">☁</span><div><b>Matick</b><small>Studio LM · Morlet</small></div></div><div class="lista"><strong>Conversación en la nube</strong><br>◈ &nbsp; Gemma 4 E2B<br>ϟ &nbsp; llama.cpp<small>Escribe en el chat para comenzar.<br>Usa el botón de reinicio del chat para abrir una conversación nueva.</small></div>')
@@ -109,6 +122,32 @@ with gr.Blocks(title="Matick Studio LM · Nube") as demo:
             gr.HTML('<div id="modelo"><span>◈ &nbsp; Matick Gemma 4 E2B Mexicano v3</span><span>✳ &nbsp; llama.cpp</span><span>16,384 tokens de contexto</span></div><p id="nota">Versión de texto en la nube. La disponibilidad y el tiempo de uso dependen de la cuota gratuita de Hugging Face.</p>')
         with gr.Column(scale=1, min_width=225, elem_id="panel"):
             gr.HTML('<h3>Panel de Matick</h3><section class="tarjeta"><b>☁ &nbsp; Servicio en la nube</b><small>Hugging Face · ZeroGPU</small></section><section class="tarjeta"><b>Modelo</b><small>Matick Gemma 4 E2B<br>Mexicano v3 · llama.cpp</small></section><section class="tarjeta"><b>Uso gratuito</b><small>Hugging Face asigna una cuota por sesión o cuenta. Si aparece un límite, espera a que se restablezca.</small></section>')
+    gr.HTML(WEB_HTML)
+
+api = FastAPI()
+
+
+@api.get("/api/web/buscar")
+def buscar_web(q: str = ""):
+    try:
+        return buscar_resultados(q, buscar)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    except RuntimeError:
+        raise HTTPException(502, "La búsqueda web no está disponible en este momento.")
+
+
+app = gr.mount_gradio_app(
+    api,
+    demo.queue(default_concurrency_limit=1),
+    path="/",
+    css=CSS + "\n" + WEB_CSS + "\nbody.nube-vista-web-activa #distribucion{display:none!important}",
+    js=WEB_JS,
+    theme=gr.themes.Soft(primary_hue="amber"),
+    ssr_mode=False,
+)
+
+
 if __name__ == "__main__":
-    demo.queue(default_concurrency_limit=1).launch(server_name="0.0.0.0",server_port=int(os.environ.get("PORT","7860")),
-        ssr_mode=False,css=CSS,theme=gr.themes.Soft(primary_hue="amber"))
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")),
+        log_level="info", access_log=False)

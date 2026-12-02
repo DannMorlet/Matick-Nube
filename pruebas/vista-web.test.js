@@ -55,7 +55,6 @@ test('la interfaz pública de Gradio integra la vista web y el endpoint de búsq
   const app = fs.readFileSync(path.join(base, 'gradio_app.py'), 'utf8');
   const html = fs.readFileSync(path.join(base, 'web/gradio-vista.html'), 'utf8');
   const css = fs.readFileSync(path.join(base, 'web/vista-web.css'), 'utf8');
-  const launcher = fs.readFileSync(path.join(base, 'app.py'), 'utf8');
 
   assert.match(app, /mount_gradio_app/);
   assert.match(app, /\/api\/web\/buscar/);
@@ -63,7 +62,6 @@ test('la interfaz pública de Gradio integra la vista web y el endpoint de búsq
   assert.match(html, /id="webview-frame"[^>]*sandbox="allow-scripts"/);
   assert.match(html, /id="web-search-form"/);
   assert.match(css, /nube-vista-web-activa/);
-  assert.match(launcher, /gradio-vista\.html/);
 });
 
 class ElementoFalso {

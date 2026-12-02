@@ -6,7 +6,6 @@ import tempfile
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import requests
 import uvicorn
@@ -16,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from huggingface_hub import hf_hub_download
 
 from entradas import BUSQUEDA, FORMATOS, buscar, preparar_archivo
+from busqueda import buscar_resultados
 
 REPO = "danymorlet/Matick-Gemma-4-E2B-Mexicano-v3-GGUF"
 PREFIJO = "Matick-Gemma-4-E2B-Mexicano-v3+EmbeddingGemma-2"
@@ -112,36 +112,12 @@ def estado():
 
 @app.get("/api/web/buscar")
 def buscar_web(q: str = ""):
-    consulta = str(q or "").strip()
-    if not consulta or len(consulta) > 300:
-        raise HTTPException(400, "Escribe una consulta de hasta 300 caracteres.")
     try:
-        fuentes = buscar(consulta)
-    except Exception:
+        return buscar_resultados(q, buscar)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    except RuntimeError:
         raise HTTPException(502, "La búsqueda web no está disponible en este momento.")
-    resultados = []
-    for fuente in fuentes or []:
-        texto, separador, enlace = str(fuente).rpartition("\n")
-        if not separador:
-            continue
-        try:
-            url = urlsplit(enlace.strip())
-            if (url.scheme.lower() not in {"http", "https"} or not url.hostname
-                    or url.username or url.password):
-                continue
-        except ValueError:
-            continue
-        titulo, separador, resumen = texto.partition(" — ")
-        if not separador:
-            titulo, resumen = texto, ""
-        resultados.append({
-            "titulo": titulo.strip()[:200] or "Resultado web",
-            "resumen": resumen.strip()[:800],
-            "url": url.geturl(),
-        })
-        if len(resultados) >= 3:
-            break
-    return {"consulta": consulta, "resultados": resultados}
 
 def evento(tipo, valor):
     return json.dumps({"tipo": tipo, "valor": valor}, ensure_ascii=False) + "\n"
