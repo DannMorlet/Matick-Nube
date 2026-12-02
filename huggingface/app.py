@@ -6,11 +6,12 @@ import tempfile
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from huggingface_hub import hf_hub_download
 
@@ -18,6 +19,8 @@ from entradas import BUSQUEDA, FORMATOS, buscar, preparar_archivo
 
 REPO = "danymorlet/Matick-Gemma-4-E2B-Mexicano-v3-GGUF"
 PREFIJO = "Matick-Gemma-4-E2B-Mexicano-v3+EmbeddingGemma-2"
+MODELO_NOMBRE = "Matick-Gemma-4-E2B-Mexicano-v3"
+SPACE_BASE = os.environ.get("MATICK_NUBE_BASE", "https://danymorlet-matick-nube.hf.space").rstrip("/")
 URL = "http://127.0.0.1:8081"
 turno = threading.Lock()
 proceso = None
@@ -51,14 +54,94 @@ async def servicio(app):
 app = FastAPI(lifespan=servicio)
 
 
+@app.get("/.well-known/oauth-cimd")
+def oauth_cimd():
+    return JSONResponse(
+        {
+            "client_id": f"{SPACE_BASE}/.well-known/oauth-cimd",
+            "client_name": "Morlet Reloj · Matick Nube",
+            "client_uri": SPACE_BASE,
+            "redirect_uris": ["morletreloj://oauth/callback"],
+            "grant_types": ["authorization_code"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+            "scope": "openid profile",
+        }
+    )
+
+
+@app.get("/api/cuenta")
+def cuenta(request: Request):
+    auth = request.headers.get("authorization", "").strip()
+    if not auth.lower().startswith("bearer "):
+        raise HTTPException(401, "Falta el token de Hugging Face.")
+    token = auth[7:].strip()
+    if not token or len(token) >= 8192:
+        raise HTTPException(401, "Token inválido.")
+    try:
+        r = requests.get(
+            "https://huggingface.co/oauth/userinfo",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            timeout=10,
+        )
+    except requests.RequestException:
+        raise HTTPException(502, "No pude validar la sesión con Hugging Face.")
+    if r.status_code == 401:
+        raise HTTPException(401, "La sesión de Hugging Face expiró.")
+    if not r.ok:
+        raise HTTPException(502, f"Hugging Face respondió HTTP {r.status_code}.")
+    datos = r.json()
+    usuario = (datos.get("preferred_username") or datos.get("name") or datos.get("sub") or "").strip()
+    if not usuario:
+        raise HTTPException(401, "No se identificó la cuenta.")
+    return {"conectada": True, "usuario": usuario, "nombre": (datos.get("name") or usuario).strip()}
+
+
 @app.get("/api/estado")
 def estado():
     try:
         listo = requests.get(URL + "/health", timeout=2).ok
     except requests.RequestException:
         listo = False
-    return {"disponible": listo, "estado": "En línea" if listo else ("Motor detenido" if fallo else "Cargando modelo")}
+    return {
+        "disponible": listo,
+        "estado": "En línea" if listo else ("Motor detenido" if fallo else "Cargando modelo"),
+        "modelo": MODELO_NOMBRE,
+    }
 
+
+@app.get("/api/web/buscar")
+def buscar_web(q: str = ""):
+    consulta = str(q or "").strip()
+    if not consulta or len(consulta) > 300:
+        raise HTTPException(400, "Escribe una consulta de hasta 300 caracteres.")
+    try:
+        fuentes = buscar(consulta)
+    except Exception:
+        raise HTTPException(502, "La búsqueda web no está disponible en este momento.")
+    resultados = []
+    for fuente in fuentes or []:
+        texto, separador, enlace = str(fuente).rpartition("\n")
+        if not separador:
+            continue
+        try:
+            url = urlsplit(enlace.strip())
+            if (url.scheme.lower() not in {"http", "https"} or not url.hostname
+                    or url.username or url.password):
+                continue
+        except ValueError:
+            continue
+        titulo, separador, resumen = texto.partition(" — ")
+        if not separador:
+            titulo, resumen = texto, ""
+        resultados.append({
+            "titulo": titulo.strip()[:200] or "Resultado web",
+            "resumen": resumen.strip()[:800],
+            "url": url.geturl(),
+        })
+        if len(resultados) >= 3:
+            break
+    return {"consulta": consulta, "resultados": resultados}
 
 def evento(tipo, valor):
     return json.dumps({"tipo": tipo, "valor": valor}, ensure_ascii=False) + "\n"
@@ -66,7 +149,7 @@ def evento(tipo, valor):
 
 @app.post("/api/chat")
 def chat(texto: str = Form(""), historial: str = Form("[]"), web: str = Form("auto"),
-         archivos: list[UploadFile] = File(default=[])):
+         modo: str = Form("normal"), archivos: list[UploadFile] = File(default=[])):
     if len(archivos) > 3 or len(texto) > 8000 or len(historial) > 100000 or not (texto.strip() or archivos):
         raise HTTPException(400, "Envía un mensaje y hasta tres adjuntos.")
     try:
