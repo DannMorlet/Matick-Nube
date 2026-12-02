@@ -106,6 +106,7 @@ class MatickNubeAppTest(unittest.TestCase):
             with self.subTest(consulta=consulta[:5]):
                 res = self.client.get("/api/web/buscar", params={"q": consulta})
                 self.assertEqual(res.status_code, 400)
+
     def test_inicio_muestra_pestana_y_vista_web_aislada(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
@@ -113,6 +114,26 @@ class MatickNubeAppTest(unittest.TestCase):
         self.assertIn('id="webview-frame"', res.text)
         self.assertIn('sandbox="allow-scripts"', res.text)
         self.assertIn('id="web-search-form"', res.text)
+
+    @patch("app.buscar")
+    def test_buscar_web_filtra_credenciales_y_limita_a_tres(self, mock_buscar):
+        mock_buscar.return_value = [
+            "Privado — no válido\nhttps://usuario:clave@example.com/",
+            "Uno — fuente\nhttps://example.com/1",
+            "Dos — fuente\nhttps://example.com/2",
+            "Tres — fuente\nhttps://example.com/3",
+            "Cuatro — fuente\nhttps://example.com/4",
+        ]
+        res = self.client.get("/api/web/buscar", params={"q": "web"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual([fila["titulo"] for fila in res.json()["resultados"]], ["Uno", "Dos", "Tres"])
+
+    @patch("app.buscar", side_effect=RuntimeError("detalle interno que no debe salir"))
+    def test_buscar_web_no_expone_errores_del_proveedor(self, mock_buscar):
+        res = self.client.get("/api/web/buscar", params={"q": "web"})
+        self.assertEqual(res.status_code, 502)
+        self.assertNotIn("detalle interno", res.text)
+        self.assertEqual(res.json()["detail"], "La búsqueda web no está disponible en este momento.")
 
 if __name__ == "__main__":
     unittest.main()
