@@ -3,11 +3,13 @@ import ctypes
 import os
 from pathlib import Path
 import sys
+import tempfile
+import threading
 import spaces
 import torch
 import gradio as gr
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, FastAPI, Header, HTTPException
 from huggingface_hub import hf_hub_download
 
 DIRECTORIO_BASE = Path(__file__).resolve().parent
@@ -15,6 +17,18 @@ DIRECTORIO_WEB = Path(os.environ.get("MATICK_WEB_ASSET_DIR", DIRECTORIO_BASE / "
 sys.path.insert(0, str(DIRECTORIO_BASE))
 sys.path.insert(0, str(DIRECTORIO_WEB))
 from busqueda import buscar, buscar_resultados, crear_vista_previa, renderizar_resultados
+from elco import (
+    ElcoCrawler, ElcoIndex, autorizar_elco_admin, buscar_elco,
+    configuracion_rastreo_elco, estado_elco, normalizar_url, renderizar_resultados_elco,
+)
+
+ELCO_CONFIG = configuracion_rastreo_elco()
+ELCO_RUTA_DB = ELCO_CONFIG["ruta_db"] or str(Path(tempfile.gettempdir()) / "matick-elco.sqlite3")
+ELCO_INDICE = ElcoIndex(ELCO_RUTA_DB)
+ELCO_RASTREADOR = ElcoCrawler(ELCO_INDICE)
+ELCO_TOKEN_ADMIN = os.environ.get("ELCO_ADMIN_TOKEN", "")
+ELCO_DETENER = threading.Event()
+ELCO_HILO = None
 
 for directorio in (Path(torch.__file__).parent / "lib", Path(torch.__file__).parent.parent / "nvidia/cuda_runtime/lib"):
     for nombre in ("libcudart.so.12", "libcudart.so"):
@@ -78,6 +92,32 @@ def buscar_en_vista_web(consulta):
     return renderizar_resultados(datos), estado
 
 
+def buscar_en_elco(consulta):
+    try:
+        datos = buscar_elco(ELCO_INDICE, consulta, limite=10)
+    except ValueError as error:
+        return "", str(error)
+    cantidad = datos["total"]
+    estadisticas = ELCO_INDICE.estadisticas()
+    pagina_plural = "página" if estadisticas["paginas"] == 1 else "páginas"
+    rastreo = "rastreo activo" if ELCO_HILO and ELCO_HILO.is_alive() else "rastreo pausado hasta configurar almacenamiento persistente"
+    estado = f"Elco encontró {cantidad} resultado(s) entre {estadisticas['paginas']} {pagina_plural}; {rastreo}."
+    return renderizar_resultados_elco(datos["resultados"]), estado
+
+
+def _ciclo_rastreo_elco():
+    """Mantiene una sola cola; duerme entre rondas cuando no hay trabajo."""
+    while not ELCO_DETENER.is_set():
+        try:
+            resultado = ELCO_RASTREADOR.rastrear_una()
+        except Exception:
+            if ELCO_DETENER.wait(60):
+                break
+            continue
+        if resultado == "sin_pendientes":
+            ELCO_DETENER.wait(15)
+
+
 CSS = """
 :root,body,.dark,.gradio-container{
  color-scheme:light!important;--body-background-fill:#fffcf6!important;--background-fill-primary:#fff!important;
@@ -118,7 +158,13 @@ CSS = """
 .tarjeta small{display:block;color:#7e7059;font-size:12px;line-height:1.6;margin-top:8px}
 #nota{font-size:11px;color:#8b7757;text-align:center;margin-top:20px;line-height:1.6}
 footer{display:none!important}
-#nube-web-preview{min-width:0!important}#nube-web-results{max-height:45vh;overflow:auto}
+ #nube-web-preview{min-width:0!important}#nube-web-results{max-height:45vh;overflow:auto}
+ .elco-resultados{display:grid;gap:10px;max-height:48vh;overflow:auto;padding:4px 2px}
+ .elco-resultado{padding:13px 15px;border:1px solid #efdcaf;border-radius:14px;background:#fff;overflow-wrap:anywhere}
+ .elco-resultado a{color:#245ea8;font-weight:700;text-decoration:none}
+ .elco-resultado a:hover{text-decoration:underline}
+ .elco-resultado p{margin:6px 0;color:#4d4639;line-height:1.5}
+ .elco-resultado small,.elco-vacio{color:#83745a;overflow-wrap:anywhere}
 @media(max-width:1050px){#panel{display:none!important}#principal{padding-left:24px!important;padding-right:24px!important}}
 @media(max-width:700px){#lateral{display:none!important}#encabezado{padding:10px 16px}#encabezado small{display:none}#nube{padding:5px 22px}#principal{padding:28px 12px!important}#bienvenida h1{font-size:28px}}
 """
@@ -140,7 +186,15 @@ with gr.Blocks(title="Matick Studio LM · Nube") as demo:
                 with gr.Column(scale=1, min_width=225, elem_id="panel"):
                     gr.HTML('<h3>Panel de Matick</h3><section class="tarjeta"><b>☁ &nbsp; Servicio en la nube</b><small>Hugging Face · ZeroGPU</small></section><section class="tarjeta"><b>Modelo</b><small>Matick Gemma 4 E2B<br>Mexicano v3 · llama.cpp</small></section><section class="tarjeta"><b>Uso gratuito</b><small>Hugging Face asigna una cuota por sesión o cuenta. Si aparece un límite, espera a que se restablezca.</small></section>')
         with gr.Tab("Vista web"):
-            gr.Markdown("## Vista previa web\nBusca fuentes o abre una dirección HTTPS dentro de una vista aislada.")
+            gr.Markdown("## Elco · buscador propio\nBusca dentro del índice público de Matick. Cada resultado abre su página en una pestaña nueva.")
+            with gr.Row():
+                consulta_elco = gr.Textbox(label="Buscar con Elco", placeholder="Buscar páginas públicas…", max_lines=1, elem_id="elco-query")
+                boton_buscar_elco = gr.Button("Buscar en Elco", elem_id="elco-search")
+            estado_elco_ui = gr.Markdown("Elco consulta su índice propio; el rastreo continuo aparece activo solo cuando hay almacenamiento persistente configurado.", elem_id="elco-status")
+            resultados_elco = gr.HTML(elem_id="elco-results")
+            boton_buscar_elco.click(fn=buscar_en_elco, inputs=consulta_elco, outputs=[resultados_elco, estado_elco_ui])
+            consulta_elco.submit(fn=buscar_en_elco, inputs=consulta_elco, outputs=[resultados_elco, estado_elco_ui])
+            gr.Markdown("## Vista previa web\nBusca fuentes de internet o abre una dirección HTTPS dentro de una vista aislada.")
             with gr.Row():
                 direccion_web = gr.Textbox(label="Dirección web", placeholder="https://sitio.com", elem_id="nube-web-url")
                 abrir_web = gr.Button("Abrir aquí", elem_id="nube-web-open")
@@ -156,6 +210,63 @@ with gr.Blocks(title="Matick Studio LM · Nube") as demo:
             consulta_web.submit(fn=buscar_en_vista_web, inputs=consulta_web, outputs=[resultados_web, estado_web])
 
 api = FastAPI()
+
+
+@api.on_event("startup")
+def iniciar_rastreador_elco():
+    global ELCO_HILO
+    if not ELCO_CONFIG["habilitado"] or (ELCO_HILO and ELCO_HILO.is_alive()):
+        return
+    semillas = os.environ.get("ELCO_SEEDS", "")
+    for semilla in (parte.strip() for parte in semillas.replace("\n", ",").split(",")):
+        if not semilla:
+            continue
+        try:
+            ELCO_INDICE.agregar_semilla(semilla)
+        except ValueError:
+            continue
+    ELCO_DETENER.clear()
+    ELCO_HILO = threading.Thread(target=_ciclo_rastreo_elco, name="elco-crawler", daemon=True)
+    ELCO_HILO.start()
+
+
+@api.on_event("shutdown")
+def detener_rastreador_elco():
+    ELCO_DETENER.set()
+
+
+@api.get("/api/elco/estado")
+def elco_estado_publico():
+    activo = bool(ELCO_HILO and ELCO_HILO.is_alive())
+    return estado_elco(ELCO_INDICE, rastreador_activo=activo)
+
+
+@api.get("/api/elco/buscar")
+def elco_busqueda_publica(q: str = ""):
+    try:
+        return buscar_elco(ELCO_INDICE, q, limite=10)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+
+
+@api.post("/api/elco/semillas")
+def elco_agregar_semillas(urls: list[str] = Body(...), authorization: str = Header(default="")):
+    if not ELCO_CONFIG["habilitado"]:
+        raise HTTPException(503, "El rastreo requiere almacenamiento persistente configurado.")
+    if not ELCO_TOKEN_ADMIN:
+        raise HTTPException(503, "La siembra administrativa de Elco no está configurada.")
+    credencial = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    if not autorizar_elco_admin(credencial, ELCO_TOKEN_ADMIN):
+        raise HTTPException(403, "Token administrativo inválido.")
+    if not isinstance(urls, list) or not urls or len(urls) > 50:
+        raise HTTPException(400, "Envía entre 1 y 50 direcciones públicas.")
+    try:
+        limpias = list(dict.fromkeys(normalizar_url(url) for url in urls))
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    for url in limpias:
+        ELCO_INDICE.agregar_semilla(url)
+    return {"agregadas": len(limpias), "estado": "en_cola"}
 
 
 @api.get("/api/web/buscar")
