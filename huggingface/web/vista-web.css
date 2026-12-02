@@ -1,10 +1,9 @@
 .tabs-vista{display:flex;align-items:center;gap:4px;padding:4px;background:#f5f0e3;border:1px solid #eadbb7;border-radius:999px}
 .tabs-vista button{border:0;background:transparent;border-radius:999px;padding:8px 14px;color:#594b31;font-size:12px}
 .tabs-vista button[aria-selected="true"]{background:#fff;box-shadow:0 1px 5px #46391a20;color:#12100a;font-weight:700}
-#vista-web{display:none;flex-direction:column;gap:13px;min-height:65vh}
+#vista-web{display:flex;flex-direction:column;gap:13px;min-height:65vh}
 #vista-web[hidden]{display:none!important}
 body.nube-vista-web-activa #bienvenida,body.nube-vista-web-activa #chat,body.nube-vista-web-activa #editor,body.nube-vista-web-activa .atajos,body.nube-vista-web-activa #aviso{display:none!important}
-body.nube-vista-web-activa #distribucion{display:none!important}
 body.nube-vista-web-activa #vista-web{display:flex}
 body.nube-vista-web-activa .centro main{width:min(1320px,calc(100% - 34px));padding-top:24px}
 #vista-web h1{font-size:24px;margin:0}

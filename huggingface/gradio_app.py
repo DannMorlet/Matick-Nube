@@ -109,20 +109,23 @@ footer{display:none!important}
 """
 
 with gr.Blocks(title="Matick Studio LM · Nube") as demo:
-    gr.HTML('<header id="encabezado"><strong>Matick Studio LM <em>/ Nube</em></strong><nav class="tabs-vista" role="tablist" aria-label="Vistas de Nube"><button type="button" id="tab-chat" role="tab" aria-selected="true">Chat</button><button type="button" id="tab-web" role="tab" aria-selected="false">Vista web</button></nav><span id="nube">Nube</span><small><i class="led"></i>Matick en la nube</small></header>')
-    with gr.Row(elem_id="distribucion"):
-        with gr.Column(scale=1, min_width=210, elem_id="lateral"):
-            gr.HTML('<div class="marca"><span class="logo">☁</span><div><b>Matick</b><small>Studio LM · Morlet</small></div></div><div class="lista"><strong>Conversación en la nube</strong><br>◈ &nbsp; Gemma 4 E2B<br>ϟ &nbsp; llama.cpp<small>Escribe en el chat para comenzar.<br>Usa el botón de reinicio del chat para abrir una conversación nueva.</small></div>')
-        with gr.Column(scale=5, min_width=300, elem_id="principal"):
-            gr.HTML('<section id="bienvenida"><div class="rayo">ϟ</div><h1>¿En qué trabajamos?</h1><p>Tu espacio para crear, aprender y experimentar con Matick.</p></section>')
-            with gr.Group(elem_id="conversacion"):
-                gr.ChatInterface(fn=responder, chatbot=gr.Chatbot(height=240,label="Conversación",elem_id="chat"),
-                    textbox=gr.Textbox(placeholder="Trabaja con Matick Studio LM…  (Enter envía · Shift + Enter nueva línea)",label="Tu mensaje",max_lines=6),
-                    title=None, description=None)
-            gr.HTML('<div id="modelo"><span>◈ &nbsp; Matick Gemma 4 E2B Mexicano v3</span><span>✳ &nbsp; llama.cpp</span><span>16,384 tokens de contexto</span></div><p id="nota">Versión de texto en la nube. La disponibilidad y el tiempo de uso dependen de la cuota gratuita de Hugging Face.</p>')
-        with gr.Column(scale=1, min_width=225, elem_id="panel"):
-            gr.HTML('<h3>Panel de Matick</h3><section class="tarjeta"><b>☁ &nbsp; Servicio en la nube</b><small>Hugging Face · ZeroGPU</small></section><section class="tarjeta"><b>Modelo</b><small>Matick Gemma 4 E2B<br>Mexicano v3 · llama.cpp</small></section><section class="tarjeta"><b>Uso gratuito</b><small>Hugging Face asigna una cuota por sesión o cuenta. Si aparece un límite, espera a que se restablezca.</small></section>')
-    gr.HTML(WEB_HTML)
+    gr.HTML('<header id="encabezado"><strong>Matick Studio LM <em>/ Nube</em></strong><span id="nube">Nube</span><small><i class="led"></i>Matick en la nube</small></header>')
+    with gr.Tabs(elem_id="nube-vistas"):
+        with gr.Tab("Chat"):
+            with gr.Row(elem_id="distribucion"):
+                with gr.Column(scale=1, min_width=210, elem_id="lateral"):
+                    gr.HTML('<div class="marca"><span class="logo">☁</span><div><b>Matick</b><small>Studio LM · Morlet</small></div></div><div class="lista"><strong>Conversación en la nube</strong><br>◈ &nbsp; Gemma 4 E2B<br>ϟ &nbsp; llama.cpp<small>Escribe en el chat para comenzar.<br>Usa el botón de reinicio del chat para abrir una conversación nueva.</small></div>')
+                with gr.Column(scale=5, min_width=300, elem_id="principal"):
+                    gr.HTML('<section id="bienvenida"><div class="rayo">ϟ</div><h1>¿En qué trabajamos?</h1><p>Tu espacio para crear, aprender y experimentar con Matick.</p></section>')
+                    with gr.Group(elem_id="conversacion"):
+                        gr.ChatInterface(fn=responder, chatbot=gr.Chatbot(height=240,label="Conversación",elem_id="chat"),
+                            textbox=gr.Textbox(placeholder="Trabaja con Matick Studio LM…  (Enter envía · Shift + Enter nueva línea)",label="Tu mensaje",max_lines=6),
+                            title=None, description=None)
+                    gr.HTML('<div id="modelo"><span>◈ &nbsp; Matick Gemma 4 E2B Mexicano v3</span><span>✳ &nbsp; llama.cpp</span><span>16,384 tokens de contexto</span></div><p id="nota">Versión de texto en la nube. La disponibilidad y el tiempo de uso dependen de la cuota gratuita de Hugging Face.</p>')
+                with gr.Column(scale=1, min_width=225, elem_id="panel"):
+                    gr.HTML('<h3>Panel de Matick</h3><section class="tarjeta"><b>☁ &nbsp; Servicio en la nube</b><small>Hugging Face · ZeroGPU</small></section><section class="tarjeta"><b>Modelo</b><small>Matick Gemma 4 E2B<br>Mexicano v3 · llama.cpp</small></section><section class="tarjeta"><b>Uso gratuito</b><small>Hugging Face asigna una cuota por sesión o cuenta. Si aparece un límite, espera a que se restablezca.</small></section>')
+        with gr.Tab("Vista web"):
+            gr.HTML(WEB_HTML)
 
 api = FastAPI()
 
@@ -141,7 +144,7 @@ app = gr.mount_gradio_app(
     api,
     demo.queue(default_concurrency_limit=1),
     path="/",
-    css=CSS + "\n" + WEB_CSS + "\nbody.nube-vista-web-activa #distribucion{display:none!important}",
+    css=CSS + "\n" + WEB_CSS,
     js=WEB_JS,
     theme=gr.themes.Soft(primary_hue="amber"),
     ssr_mode=False,
