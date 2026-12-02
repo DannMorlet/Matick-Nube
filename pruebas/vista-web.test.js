@@ -58,9 +58,10 @@ test('la interfaz pública de Gradio integra la vista web y el endpoint de búsq
 
   assert.match(app, /mount_gradio_app/);
   assert.match(app, /\/api\/web\/buscar/);
-  assert.match(app, /gradio-vista\.html/);
+  assert.match(app, /fn=buscar_en_vista_web/);
+  assert.match(app, /fn=abrir_pagina_web/);
+  assert.doesNotMatch(app, /WEB_HTML|gr\.HTML\(WEB_HTML\)/);
   assert.match(html, /id="webview-frame"[^>]*sandbox="allow-scripts"/);
-  assert.match(html, /id="web-search-form"/);
   assert.match(css, /#vista-web\{display:flex/);
 });
 
@@ -80,33 +81,18 @@ test('Gradio cambia entre Chat y Vista web con pestañas nativas', () => {
   assert.doesNotMatch(css, /body\.nube-vista-web-activa #distribucion/);
 });
 
-test('el script de Vista web se carga desde el head de Gradio y espera los controles', () => {
+test('la vista web de Gradio usa búsqueda y vista previa con eventos nativos', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const base = path.join(__dirname, '../huggingface');
   const app = fs.readFileSync(path.join(base, 'gradio_app.py'), 'utf8');
-  assert.match(app, /head\s*=\s*f?["']<script>/);
-  assert.match(app, /WEB_JS/);
-  assert.doesNotMatch(app, /js\s*=\s*WEB_JS/);
-  assert.equal(typeof vista.iniciarCuandoListo, 'function');
-});
-
-test('espera a que Gradio monte los controles antes de enlazar eventos', () => {
-  const ids=['webview-frame','webview-status','webview-url','webview-url-form','web-search-form','web-search-results','webview-html-file','webview-css-file','webview-js-file','webview-back','webview-forward','webview-reload','webview-open-tab','web-search-query','web-search-button','webview-render-files','webview-mobile','webview-desktop','tab-chat','tab-web','vista-web'];
-  const elementos={};
-  let callback;
-  let desconectado=false;
-  class MutationObserverFalso {
-    constructor(fn) { callback=fn; }
-    observe() {}
-    disconnect() { desconectado=true; }
-  }
-  const doc={documentElement:{},getElementById(id){return elementos[id]||null;}};
-  vista.iniciarCuandoListo(doc,{MutationObserver:MutationObserverFalso});
-  for (const id of ids) elementos[id]=new ElementoFalso(id);
-  callback();
-  assert.equal(elementos['web-search-form'].listeners.submit.length,1);
-  assert.equal(desconectado,true);
+  assert.match(app, /nube-web-url/);
+  assert.match(app, /nube-web-preview/);
+  assert.match(app, /nube-web-query/);
+  assert.match(app, /nube-web-results/);
+  assert.match(app, /fn=abrir_pagina_web/);
+  assert.match(app, /fn=buscar_en_vista_web/);
+  assert.doesNotMatch(app, /gr\.HTML\(WEB_HTML\)|head=f["']<script>/);
 });
 
 class ElementoFalso {

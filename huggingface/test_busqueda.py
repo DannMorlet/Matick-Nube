@@ -1,6 +1,6 @@
 import unittest
 
-from busqueda import buscar_resultados
+from busqueda import buscar_resultados, crear_vista_previa, renderizar_resultados
 
 
 class BusquedaWebTest(unittest.TestCase):
@@ -54,6 +54,32 @@ class BusquedaWebTest(unittest.TestCase):
             buscar_resultados("consulta", fallar)
 
         self.assertNotIn("detalle privado", str(error.exception))
+
+    def test_renderiza_fuentes_escapando_texto_y_enlaces(self):
+        html = renderizar_resultados({"resultados": [{
+            "titulo": '<script>alert("x")</script>',
+            "resumen": '<img src=x onerror="alert(1)">',
+            "url": "https://ejemplo.com/?a=1&b=2",
+        }]})
+
+        self.assertNotIn("<script>alert", html)
+        self.assertIn("&lt;script&gt;", html)
+        self.assertIn("&lt;img", html)
+        self.assertIn('href="https://ejemplo.com/?a=1&amp;b=2"', html)
+        self.assertIn('target="_blank" rel="noopener noreferrer"', html)
+
+    def test_crea_vista_aislada_y_rechaza_direcciones_inseguras(self):
+        html = crear_vista_previa("example.com/docs")
+
+        self.assertIn('src="https://example.com/docs"', html)
+        self.assertIn('sandbox="allow-scripts"', html)
+        self.assertIn('referrerpolicy="no-referrer"', html)
+        self.assertIn('src="http://localhost:7860"', crear_vista_previa("http://localhost:7860"))
+
+        for url in ("javascript:alert(1)", "javascript://alert(1)", "http://example.com", "https://user:pass@example.com"):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    crear_vista_previa(url)
 
 
 if __name__ == "__main__":

@@ -14,11 +14,7 @@ DIRECTORIO_BASE = Path(__file__).resolve().parent
 DIRECTORIO_WEB = Path(os.environ.get("MATICK_WEB_ASSET_DIR", DIRECTORIO_BASE / "web"))
 sys.path.insert(0, str(DIRECTORIO_BASE))
 sys.path.insert(0, str(DIRECTORIO_WEB))
-from busqueda import buscar, buscar_resultados
-
-WEB_HTML = (DIRECTORIO_WEB / "gradio-vista.html").read_text(encoding="utf-8")
-WEB_CSS = (DIRECTORIO_WEB / "vista-web.css").read_text(encoding="utf-8")
-WEB_JS = (DIRECTORIO_WEB / "vista-web.js").read_text(encoding="utf-8")
+from busqueda import buscar, buscar_resultados, crear_vista_previa, renderizar_resultados
 
 for directorio in (Path(torch.__file__).parent / "lib", Path(torch.__file__).parent.parent / "nvidia/cuda_runtime/lib"):
     for nombre in ("libcudart.so.12", "libcudart.so"):
@@ -64,6 +60,24 @@ def responder(mensaje, historial):
         raise gr.Error("El servidor no pudo completar la respuesta. Intenta nuevamente en un momento.") from error
 
 
+def abrir_pagina_web(direccion):
+    try:
+        vista = crear_vista_previa(direccion)
+    except ValueError as error:
+        return "", str(error)
+    return vista, "Página cargada en una vista aislada. Algunos sitios bloquean la incrustación."
+
+
+def buscar_en_vista_web(consulta):
+    try:
+        datos = buscar_resultados(consulta, buscar)
+    except (ValueError, RuntimeError) as error:
+        return "", str(error)
+    total = len(datos["resultados"])
+    estado = f"Encontré {total} fuente(s). Puedes abrir cada liga en otra pestaña."
+    return renderizar_resultados(datos), estado
+
+
 CSS = """
 :root,body,.dark,.gradio-container{
  color-scheme:light!important;--body-background-fill:#fffcf6!important;--background-fill-primary:#fff!important;
@@ -104,6 +118,7 @@ CSS = """
 .tarjeta small{display:block;color:#7e7059;font-size:12px;line-height:1.6;margin-top:8px}
 #nota{font-size:11px;color:#8b7757;text-align:center;margin-top:20px;line-height:1.6}
 footer{display:none!important}
+#nube-web-preview{min-width:0!important}#nube-web-results{max-height:45vh;overflow:auto}
 @media(max-width:1050px){#panel{display:none!important}#principal{padding-left:24px!important;padding-right:24px!important}}
 @media(max-width:700px){#lateral{display:none!important}#encabezado{padding:10px 16px}#encabezado small{display:none}#nube{padding:5px 22px}#principal{padding:28px 12px!important}#bienvenida h1{font-size:28px}}
 """
@@ -125,7 +140,20 @@ with gr.Blocks(title="Matick Studio LM · Nube") as demo:
                 with gr.Column(scale=1, min_width=225, elem_id="panel"):
                     gr.HTML('<h3>Panel de Matick</h3><section class="tarjeta"><b>☁ &nbsp; Servicio en la nube</b><small>Hugging Face · ZeroGPU</small></section><section class="tarjeta"><b>Modelo</b><small>Matick Gemma 4 E2B<br>Mexicano v3 · llama.cpp</small></section><section class="tarjeta"><b>Uso gratuito</b><small>Hugging Face asigna una cuota por sesión o cuenta. Si aparece un límite, espera a que se restablezca.</small></section>')
         with gr.Tab("Vista web"):
-            gr.HTML(WEB_HTML)
+            gr.Markdown("## Vista previa web\nBusca fuentes o abre una dirección HTTPS dentro de una vista aislada.")
+            with gr.Row():
+                direccion_web = gr.Textbox(label="Dirección web", placeholder="https://sitio.com", elem_id="nube-web-url")
+                abrir_web = gr.Button("Abrir aquí", elem_id="nube-web-open")
+            vista_previa_web = gr.HTML("<p>Escribe una dirección web para comenzar.</p>", elem_id="nube-web-preview")
+            with gr.Row():
+                consulta_web = gr.Textbox(label="Buscar en internet", placeholder="Buscar páginas, información o fuentes…", elem_id="nube-web-query")
+                boton_buscar_web = gr.Button("Buscar en internet", elem_id="nube-web-search")
+            estado_web = gr.Markdown("La búsqueda se procesa desde Nube IA.", elem_id="nube-web-status")
+            resultados_web = gr.HTML(elem_id="nube-web-results")
+            abrir_web.click(fn=abrir_pagina_web, inputs=direccion_web, outputs=[vista_previa_web, estado_web])
+            direccion_web.submit(fn=abrir_pagina_web, inputs=direccion_web, outputs=[vista_previa_web, estado_web])
+            boton_buscar_web.click(fn=buscar_en_vista_web, inputs=consulta_web, outputs=[resultados_web, estado_web])
+            consulta_web.submit(fn=buscar_en_vista_web, inputs=consulta_web, outputs=[resultados_web, estado_web])
 
 api = FastAPI()
 
@@ -144,8 +172,7 @@ app = gr.mount_gradio_app(
     api,
     demo.queue(default_concurrency_limit=1),
     path="/",
-    css=CSS + "\n" + WEB_CSS,
-    head=f"<script>{WEB_JS}</script>",
+    css=CSS,
     theme=gr.themes.Soft(primary_hue="amber"),
     ssr_mode=False,
 )
