@@ -64,6 +64,22 @@ test('la interfaz pública de Gradio integra la vista web y el endpoint de búsq
   assert.match(css, /nube-vista-web-activa/);
 });
 
+test('Gradio cambia entre Chat y Vista web con pestañas nativas', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const base = path.join(__dirname, '../huggingface');
+  const app = fs.readFileSync(path.join(base, 'gradio_app.py'), 'utf8');
+  const html = fs.readFileSync(path.join(base, 'web/gradio-vista.html'), 'utf8');
+  const css = fs.readFileSync(path.join(base, 'web/vista-web.css'), 'utf8');
+
+  assert.match(app, /with gr\.Tabs\(/);
+  assert.match(app, /with gr\.Tab\("Chat"\)/);
+  assert.match(app, /with gr\.Tab\("Vista web"\)/);
+  assert.doesNotMatch(html, /\shidden(?:\s|>)/);
+  assert.match(css, /#vista-web\{display:flex/);
+  assert.doesNotMatch(css, /body\.nube-vista-web-activa #distribucion/);
+});
+
 class ElementoFalso {
   constructor(id = '') { this.id=id; this.listeners={}; this.attributes={}; this.children=[]; this.classList={valores:new Set(),add(v){this.valores.add(v)},remove(v){this.valores.delete(v)},contains(v){return this.valores.has(v)}}; this.hidden=id==='vista-web'; this.files=[]; this.value=''; }
   addEventListener(tipo, fn) { (this.listeners[tipo] ||= []).push(fn); }
