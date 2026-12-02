@@ -71,3 +71,76 @@ test('cambiar entre Chat y Vista web muestra el panel correcto', () => {
   assert.equal(elementos['vista-web'].hidden,true);
   assert.equal(doc.body.classList.contains('nube-vista-web-activa'),false);
 });
+
+test('busca fuentes y las abre dentro del iframe aislado', async () => {
+  const ids=['webview-frame','webview-status','webview-url','webview-url-form','web-search-form','web-search-results','webview-html-file','webview-css-file','webview-js-file','webview-back','webview-forward','webview-reload','webview-open-tab','web-search-query','web-search-button','webview-render-files','webview-mobile','webview-desktop','tab-chat','tab-web','vista-web'];
+  const elementos=Object.fromEntries(ids.map(id=>[id,new ElementoFalso(id)]));
+  const doc={body:new ElementoFalso('body'),getElementById(id){return elementos[id]||null;},createElement(){return new ElementoFalso();}};
+  let llamada='';
+  vista.iniciar(doc,{fetch:async url=>{llamada=url;return {ok:true,json:async()=>({resultados:[{titulo:'Documentación',resumen:'Guía oficial',url:'https://example.com/docs'}]})};},open(){}});
+  elementos['web-search-query'].value='API local';
+  await elementos['web-search-form'].emitir('submit');
+  assert.equal(llamada,'/api/web/buscar?q=API%20local');
+  assert.equal(elementos['web-search-results'].children.length,1);
+  const ver=elementos['web-search-results'].children[0].children[3].children[0];
+  await ver.click();
+  assert.equal(elementos['webview-frame'].src,'https://example.com/docs');
+  assert.equal(elementos['webview-frame'].attributes.sandbox,'allow-scripts');
+});
+
+test('previsualiza HTML CSS y JavaScript seleccionados localmente', async () => {
+  const ids=['webview-frame','webview-status','webview-url','webview-url-form','web-search-form','web-search-results','webview-html-file','webview-css-file','webview-js-file','webview-back','webview-forward','webview-reload','webview-open-tab','web-search-query','web-search-button','webview-render-files','webview-mobile','webview-desktop','tab-chat','tab-web','vista-web'];
+  const elementos=Object.fromEntries(ids.map(id=>[id,new ElementoFalso(id)]));
+  const doc={body:new ElementoFalso('body'),getElementById(id){return elementos[id]||null;},createElement(){return new ElementoFalso();}};
+  vista.iniciar(doc,{fetch:async()=>({ok:true,json:async()=>({resultados:[]})}),open(){}});
+  elementos['webview-html-file'].files=[{size:20,text:async()=>'<h1>Demo local</h1>'}];
+  elementos['webview-css-file'].files=[{size:15,text:async()=> 'h1 { color: blue; }'}];
+  elementos['webview-js-file'].files=[{size:25,text:async()=> 'document.title = "Demo";'}];
+  await elementos['webview-render-files'].click();
+  assert.match(elementos['webview-frame'].srcdoc,/Demo local/);
+  assert.match(elementos['webview-frame'].srcdoc,/color: blue/);
+  assert.match(elementos['webview-frame'].srcdoc,/document.title = "Demo"/);
+  assert.match(elementos['webview-status'].textContent,/no se subió al servidor/);
+});
+
+test('controla URL, historial, recarga, pestaña nueva y vista móvil', async () => {
+  const ids=['webview-frame','webview-status','webview-url','webview-url-form','web-search-form','web-search-results','webview-html-file','webview-css-file','webview-js-file','webview-back','webview-forward','webview-reload','webview-open-tab','web-search-query','web-search-button','webview-render-files','webview-mobile','webview-desktop','tab-chat','tab-web','vista-web'];
+  const elementos=Object.fromEntries(ids.map(id=>[id,new ElementoFalso(id)]));
+  const doc={body:new ElementoFalso('body'),getElementById(id){return elementos[id]||null;},createElement(){return new ElementoFalso();}};
+  const abiertos=[];
+  vista.iniciar(doc,{fetch:async()=>({ok:true,json:async()=>({resultados:[]})}),open:(...args)=>abiertos.push(args)});
+  elementos['webview-url'].value='javascript://alert(1)';
+  await elementos['webview-url-form'].emitir('submit');
+  assert.match(elementos['webview-status'].textContent,/HTTP o HTTPS/);
+  elementos['webview-url'].value='example.com/uno';
+  await elementos['webview-url-form'].emitir('submit');
+  elementos['webview-url'].value='https://example.org/dos';
+  await elementos['webview-url-form'].emitir('submit');
+  await elementos['webview-back'].click();
+  assert.equal(elementos['webview-frame'].src,'https://example.com/uno');
+  await elementos['webview-forward'].click();
+  await elementos['webview-reload'].click();
+  await elementos['webview-open-tab'].click();
+  assert.equal(abiertos[0][0],'https://example.org/dos');
+  await elementos['webview-mobile'].click();
+  assert.equal(elementos['webview-frame'].classList.contains('webview-frame-mobile'),true);
+  await elementos['webview-desktop'].click();
+  assert.equal(elementos['webview-frame'].classList.contains('webview-frame-mobile'),false);
+});
+
+test('expone fallas de búsqueda y archivos sin contenido', async () => {
+  const ids=['webview-frame','webview-status','webview-url','webview-url-form','web-search-form','web-search-results','webview-html-file','webview-css-file','webview-js-file','webview-back','webview-forward','webview-reload','webview-open-tab','web-search-query','web-search-button','webview-render-files','webview-mobile','webview-desktop','tab-chat','tab-web','vista-web'];
+  const elementos=Object.fromEntries(ids.map(id=>[id,new ElementoFalso(id)]));
+  const doc={body:new ElementoFalso('body'),getElementById(id){return elementos[id]||null;},createElement(){return new ElementoFalso();}};
+  let llamadas=0;
+  vista.iniciar(doc,{fetch:async()=>{llamadas++;return {ok:false,json:async()=>({detail:'Búsqueda no disponible'})};},open(){}});
+  elementos['web-search-query'].value='   ';
+  await elementos['web-search-form'].emitir('submit');
+  assert.equal(llamadas,0);
+  elementos['web-search-query'].value='consulta';
+  await elementos['web-search-form'].emitir('submit');
+  assert.match(elementos['webview-status'].textContent,/Búsqueda no disponible/);
+  assert.equal(elementos['web-search-button'].disabled,false);
+  await elementos['webview-render-files'].click();
+  assert.match(elementos['webview-status'].textContent,/Selecciona un archivo HTML/);
+});
