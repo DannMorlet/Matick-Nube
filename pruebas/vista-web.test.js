@@ -18,6 +18,7 @@ test('crea una vista local con CSP restrictiva y sin salida de red', () => {
   assert.match(documento, /Content-Security-Policy/);
   assert.match(documento, /default-src 'none'/);
   assert.match(documento, /connect-src 'none'/);
+  assert.match(documento, /navigate-to 'none'/);
   assert.match(documento, /Hola Nube/);
   assert.match(documento, /h1 \{ color: teal/);
   assert.match(documento, /document.title = "Vista"/);
@@ -42,6 +43,7 @@ test('Nube incluye controles para buscar y previsualizar en su pestaña Web', ()
   const script = fs.readFileSync(require('node:path').join(__dirname, '../huggingface/web/vista-web.js'), 'utf8');
   assert.match(html, /id="tab-web"/);
   assert.match(html, /id="webview-frame"[^>]*sandbox="allow-scripts"/);
+  assert.match(html, /id="webview-url" type="text"/);
   assert.match(html, /id="web-search-form"/);
   assert.match(script, /\/api\/web\/buscar/);
 });
