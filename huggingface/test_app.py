@@ -106,5 +106,13 @@ class MatickNubeAppTest(unittest.TestCase):
             with self.subTest(consulta=consulta[:5]):
                 res = self.client.get("/api/web/buscar", params={"q": consulta})
                 self.assertEqual(res.status_code, 400)
+    def test_inicio_muestra_pestana_y_vista_web_aislada(self):
+        res = self.client.get("/")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('id="tab-web"', res.text)
+        self.assertIn('id="webview-frame"', res.text)
+        self.assertIn('sandbox="allow-scripts"', res.text)
+        self.assertIn('id="web-search-form"', res.text)
+
 if __name__ == "__main__":
     unittest.main()

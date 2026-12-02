@@ -35,3 +35,13 @@ test('limita a 2 MB el total de archivos locales', () => {
   assert.throws(() => vista.validarArchivos([{size: 2 * 1024 * 1024 + 1}]));
   assert.throws(() => vista.validarArchivos([{size: 1024 * 1024}, {size: 1024 * 1024 + 1}]));
 });
+
+test('Nube incluye controles para buscar y previsualizar en su pestaña Web', () => {
+  const fs = require('node:fs');
+  const html = fs.readFileSync(require('node:path').join(__dirname, '../huggingface/web/index.html'), 'utf8');
+  const script = fs.readFileSync(require('node:path').join(__dirname, '../huggingface/web/vista-web.js'), 'utf8');
+  assert.match(html, /id="tab-web"/);
+  assert.match(html, /id="webview-frame"[^>]*sandbox="allow-scripts"/);
+  assert.match(html, /id="web-search-form"/);
+  assert.match(script, /\/api\/web\/buscar/);
+});
