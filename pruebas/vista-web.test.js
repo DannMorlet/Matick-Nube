@@ -45,3 +45,27 @@ test('Nube incluye controles para buscar y previsualizar en su pestaña Web', ()
   assert.match(html, /id="web-search-form"/);
   assert.match(script, /\/api\/web\/buscar/);
 });
+
+class ElementoFalso {
+  constructor(id = '') { this.id=id; this.listeners={}; this.attributes={}; this.children=[]; this.classList={valores:new Set(),add(v){this.valores.add(v)},remove(v){this.valores.delete(v)},contains(v){return this.valores.has(v)}}; this.hidden=id==='vista-web'; this.files=[]; this.value=''; }
+  addEventListener(tipo, fn) { (this.listeners[tipo] ||= []).push(fn); }
+  async emitir(tipo) { for (const fn of this.listeners[tipo] || []) await fn({preventDefault(){}}); }
+  async click() { await this.emitir('click'); }
+  setAttribute(clave, valor) { this.attributes[clave]=String(valor); }
+  removeAttribute(clave) { delete this.attributes[clave]; }
+  replaceChildren(...hijos) { this.children=[...hijos]; }
+  append(...hijos) { this.children.push(...hijos); }
+}
+
+test('cambiar entre Chat y Vista web muestra el panel correcto', () => {
+  const ids=['webview-frame','webview-status','webview-url','webview-url-form','web-search-form','web-search-results','webview-html-file','webview-css-file','webview-js-file','webview-back','webview-forward','webview-reload','webview-open-tab','web-search-query','web-search-button','webview-render-files','webview-mobile','webview-desktop','tab-chat','tab-web','vista-web'];
+  const elementos=Object.fromEntries(ids.map(id=>[id,new ElementoFalso(id)]));
+  const doc={body:new ElementoFalso('body'),getElementById(id){return elementos[id]||null;},createElement(){return new ElementoFalso();}};
+  vista.iniciar(doc,{fetch:async()=>({ok:true,json:async()=>({resultados:[]})}),open(){}});
+  elementos['tab-web'].click();
+  assert.equal(elementos['vista-web'].hidden,false);
+  assert.equal(doc.body.classList.contains('nube-vista-web-activa'),true);
+  elementos['tab-chat'].click();
+  assert.equal(elementos['vista-web'].hidden,true);
+  assert.equal(doc.body.classList.contains('nube-vista-web-activa'),false);
+});
