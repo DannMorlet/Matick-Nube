@@ -145,7 +145,7 @@ app = gr.mount_gradio_app(
     demo.queue(default_concurrency_limit=1),
     path="/",
     css=CSS + "\n" + WEB_CSS,
-    js=WEB_JS,
+    head=f"<script>{WEB_JS}</script>",
     theme=gr.themes.Soft(primary_hue="amber"),
     ssr_mode=False,
 )

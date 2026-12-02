@@ -80,6 +80,35 @@ test('Gradio cambia entre Chat y Vista web con pestañas nativas', () => {
   assert.doesNotMatch(css, /body\.nube-vista-web-activa #distribucion/);
 });
 
+test('el script de Vista web se carga desde el head de Gradio y espera los controles', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const base = path.join(__dirname, '../huggingface');
+  const app = fs.readFileSync(path.join(base, 'gradio_app.py'), 'utf8');
+  assert.match(app, /head\s*=\s*f?["']<script>/);
+  assert.match(app, /WEB_JS/);
+  assert.doesNotMatch(app, /js\s*=\s*WEB_JS/);
+  assert.equal(typeof vista.iniciarCuandoListo, 'function');
+});
+
+test('espera a que Gradio monte los controles antes de enlazar eventos', () => {
+  const ids=['webview-frame','webview-status','webview-url','webview-url-form','web-search-form','web-search-results','webview-html-file','webview-css-file','webview-js-file','webview-back','webview-forward','webview-reload','webview-open-tab','web-search-query','web-search-button','webview-render-files','webview-mobile','webview-desktop','tab-chat','tab-web','vista-web'];
+  const elementos={};
+  let callback;
+  let desconectado=false;
+  class MutationObserverFalso {
+    constructor(fn) { callback=fn; }
+    observe() {}
+    disconnect() { desconectado=true; }
+  }
+  const doc={documentElement:{},getElementById(id){return elementos[id]||null;}};
+  vista.iniciarCuandoListo(doc,{MutationObserver:MutationObserverFalso});
+  for (const id of ids) elementos[id]=new ElementoFalso(id);
+  callback();
+  assert.equal(elementos['web-search-form'].listeners.submit.length,1);
+  assert.equal(desconectado,true);
+});
+
 class ElementoFalso {
   constructor(id = '') { this.id=id; this.listeners={}; this.attributes={}; this.children=[]; this.classList={valores:new Set(),add(v){this.valores.add(v)},remove(v){this.valores.delete(v)},contains(v){return this.valores.has(v)}}; this.hidden=id==='vista-web'; this.files=[]; this.value=''; }
   addEventListener(tipo, fn) { (this.listeners[tipo] ||= []).push(fn); }

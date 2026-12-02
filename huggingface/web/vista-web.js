@@ -2,7 +2,7 @@
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MatickNubeVistaWeb = api;
-  if (typeof document !== "undefined") api.iniciar(document, root);
+  if (typeof document !== "undefined") api.iniciarCuandoListo(document, root);
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
@@ -261,5 +261,21 @@
     });
   }
 
-  return { validarUrl, validarArchivos, construirSrcdoc, iniciar };
+  function iniciarCuandoListo(doc, root) {
+    if (doc.getElementById("web-search-form")) {
+      iniciar(doc, root);
+      return true;
+    }
+    const Observador = root.MutationObserver;
+    if (typeof Observador !== "function" || !doc.documentElement) return false;
+    const observer = new Observador(() => {
+      if (!doc.getElementById("web-search-form")) return;
+      observer.disconnect();
+      iniciar(doc, root);
+    });
+    observer.observe(doc.documentElement, { childList: true, subtree: true });
+    return true;
+  }
+
+  return { validarUrl, validarArchivos, construirSrcdoc, iniciar, iniciarCuandoListo };
 });
