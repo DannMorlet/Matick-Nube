@@ -61,7 +61,7 @@ test('la interfaz pública de Gradio integra la vista web y el endpoint de búsq
   assert.match(app, /gradio-vista\.html/);
   assert.match(html, /id="webview-frame"[^>]*sandbox="allow-scripts"/);
   assert.match(html, /id="web-search-form"/);
-  assert.match(css, /nube-vista-web-activa/);
+  assert.match(css, /#vista-web\{display:flex/);
 });
 
 test('Gradio cambia entre Chat y Vista web con pestañas nativas', () => {
